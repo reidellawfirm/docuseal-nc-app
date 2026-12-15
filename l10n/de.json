@@ -149,7 +149,17 @@
         "You (embedded signer)": "Sie (eingebetteter Unterzeichner)",
         "Your Nextcloud account email": "E-Mail-Adresse Ihres Nextcloud-Kontos",
         "Your signing party": "Ihre unterzeichnende Partei",
-        "For external signers, type the full email address and select the email entry.": "Geben Sie für externe Unterzeichner die vollständige E-Mail-Adresse ein und wählen Sie den E-Mail-Eintrag aus."
+        "For external signers, type the full email address and select the email entry.": "Geben Sie für externe Unterzeichner die vollständige E-Mail-Adresse ein und wählen Sie den E-Mail-Eintrag aus.",
+        "Documents": "Dokumente",
+        "Primary document": "Hauptdokument",
+        "Remove": "Entfernen",
+        "Add documents": "Dokumente hinzufügen",
+        "Add up to 20 PDF files to one signing request. The completed PDF will be saved beside the original document.": "Fügen Sie einer Signaturanfrage bis zu 20 PDF-Dateien hinzu. Das fertige PDF wird neben dem Originaldokument gespeichert.",
+        "Select unique PDF documents, up to 20 files per request.": "Wählen Sie eindeutige PDF-Dokumente aus, bis zu 20 Dateien pro Anfrage.",
+        "Select PDF documents": "PDF-Dokumente auswählen",
+        "Additional documents must be unique PDF files. Up to 20 documents are allowed.": "Zusätzliche Dokumente müssen eindeutige PDF-Dateien sein. Bis zu 20 Dokumente sind zulässig.",
+        "Could not open the Nextcloud file picker.": "Die Nextcloud-Dateiauswahl konnte nicht geöffnet werden.",
+        "Check the selected documents and signing-party assignments before sending.": "Überprüfen Sie vor dem Senden die ausgewählten Dokumente und die Zuweisung der unterzeichnenden Parteien."
     },
     "plurals": {}
 }

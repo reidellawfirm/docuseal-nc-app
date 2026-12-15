@@ -17,6 +17,7 @@ Full integration of **DocuSeal Enterprise** (self-hosted) with Nextcloud for ele
 - **Embedded signing** - Signers can sign directly within Nextcloud using DocuSeal's supported signing-form component (no cross-origin iframe required)
 - **Email signing** - DocuSeal sends emails to signers with signing links
 - **Multiple recipients** - Nextcloud users (autocomplete) or external email addresses
+- **Multiple documents** - Add up to 20 PDFs to one direct signing request; the completed combined PDF is saved beside the original document
 
 ### Tracking & Management
 - **Real-time status** - File sidebar with per-signer status and progress bar
@@ -106,9 +107,10 @@ In the DocuSeal admin panel:
 4. Choose the mode:
    - **Direct upload** - The file is sent as-is
    - **DocuSeal template** - Use a pre-configured template
-5. Add recipients (Nextcloud users or email addresses)
-6. Options: email notification, embedded signing, expiry, custom message
-7. Click **Request signature**
+5. Optionally click **Add documents** to include additional PDFs (up to 20 total) in the same request. The original PDF remains the primary document; changing the document set requires reconfiguring its signature fields.
+6. Add recipients (Nextcloud users or email addresses) and assign each to a signing party
+7. Options: email notification, embedded signing, expiry, custom message
+8. Click **Request signature**
 
 ### Monitoring signatures
 

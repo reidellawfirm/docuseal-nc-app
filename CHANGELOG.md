@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+- Add multiple PDF documents from Nextcloud to one direct signing request.
+- Include every selected PDF in the DocuSeal field builder and submission.
+- Preserve the original document as the primary file for tracking and automatic
+  delivery of the completed combined PDF beside it.
+- Prevent duplicate files and enforce the 20-document limit, PDF-only
+  multi-document validation, and per-user file authorization.
+- Invalidate stale field-builder configuration when the document set changes.
+
 ## 1.1.19
 
 ### Fixed

@@ -83,23 +83,26 @@ class DocuSealController extends Controller {
 		}
 
 		try {
-			$file = $this->utilsService->getFileForUser($this->userId, $fileId);
+			$files = $this->getSigningFiles($fileId, $this->request->getParam('additionalFileIds', []));
+			$file = $files[0];
 			$userInfo = $this->utilsService->getUserInfo($this->userId);
 			$existingTemplateId = $this->request->getParam('templateId');
 
-			// Generate a secure download URL for DocuSeal to fetch the file
-			$downloadToken = $this->jwtService->generateFileDownloadToken($fileId, $this->userId);
-			$downloadUrl = $this->urlGenerator->getAbsoluteURL(
-				$this->urlGenerator->linkToRoute('docuseal_nc_app.docuSeal.getFileContent', [
-					'fileId' => $fileId,
-					'token' => $downloadToken,
-				])
-			);
+			$downloadUrls = [];
+			foreach ($files as $signingFile) {
+				$downloadToken = $this->jwtService->generateFileDownloadToken($signingFile->getId(), $this->userId);
+				$downloadUrls[] = $this->urlGenerator->getAbsoluteURL(
+					$this->urlGenerator->linkToRoute('docuseal_nc_app.docuSeal.getFileContent', [
+						'fileId' => $signingFile->getId(),
+						'token' => $downloadToken,
+					])
+				);
+			}
 
 			$token = $this->jwtService->generateBuilderToken(
 				$userInfo['email'] ?? '',
 				pathinfo($file->getName(), PATHINFO_FILENAME),
-				[$downloadUrl],
+				$downloadUrls,
 				$existingTemplateId ? (int)$existingTemplateId : null,
 			);
 
@@ -107,6 +110,8 @@ class DocuSealController extends Controller {
 				'token' => $token,
 				'serverUrl' => $this->docuSealAPIService->getServerUrl(),
 			]);
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		} catch (Exception $e) {
 			$this->logger->error('Error generating builder token: ' . $e->getMessage(), [
 				'app' => Application::APP_ID,
@@ -173,24 +178,9 @@ class DocuSealController extends Controller {
 		}
 
 		try {
-			// Get the file
-			$file = $this->utilsService->getFileForUser($this->userId, $fileId);
+			$files = $this->getSigningFiles($fileId, $this->request->getParam('additionalFileIds', []));
+			$file = $files[0];
 			$fileName = $file->getName();
-
-			// Validate file type
-			$allowedMimes = [
-				'application/pdf',
-				'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-				'application/msword',
-				'image/png',
-				'image/jpeg',
-			];
-			if (!in_array($file->getMimeType(), $allowedMimes, true)) {
-				return new DataResponse(
-					['error' => 'Unsupported file type. Use PDF, DOCX, PNG or JPEG.'],
-					Http::STATUS_BAD_REQUEST
-				);
-			}
 
 			// Build submitters list
 			$submitters = $this->buildSubmittersList($targetEmails, $targetUserIds);
@@ -216,7 +206,7 @@ class DocuSealController extends Controller {
 			} else {
 				// Legacy: create template from file with hardcoded fields
 				$result = $this->docuSealAPIService->createDirectSubmission(
-					$file->getContent(),
+					$files,
 					$fileName,
 					$submitters,
 					$subject,
@@ -605,6 +595,51 @@ class DocuSealController extends Controller {
 		} catch (Exception $e) {
 			return new DataResponse(['error' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
 		}
+	}
+
+	/**
+	 * Resolve and authorize every file in a signing request. Multi-document
+	 * direct signing is intentionally PDF-only for the initial implementation.
+	 * @return \OCP\Files\File[]
+	 */
+	private function getSigningFiles(int $primaryFileId, mixed $additionalFileIds): array {
+		if (!is_array($additionalFileIds)) {
+			throw new \InvalidArgumentException('additionalFileIds must be an array of Nextcloud file IDs.');
+		}
+		$ids = [$primaryFileId];
+		foreach ($additionalFileIds as $id) {
+			if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+				throw new \InvalidArgumentException('Every additional document must have a valid Nextcloud file ID.');
+			}
+			$id = (int)$id;
+			if ($id <= 0 || in_array($id, $ids, true)) {
+				throw new \InvalidArgumentException('Additional documents must have unique, valid file IDs.');
+			}
+			$ids[] = $id;
+		}
+		if (count($ids) > 20) {
+			throw new \InvalidArgumentException('A signing request can contain at most 20 documents.');
+		}
+
+		$allowedMimes = [
+			'application/pdf',
+			'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+			'application/msword',
+			'image/png',
+			'image/jpeg',
+		];
+		$files = [];
+		foreach ($ids as $id) {
+			$file = $this->utilsService->getFileForUser($this->userId, $id);
+			if (!in_array($file->getMimeType(), $allowedMimes, true)) {
+				throw new \InvalidArgumentException('Unsupported file type. Use PDF, DOCX, PNG or JPEG.');
+			}
+			if (count($ids) > 1 && $file->getMimeType() !== 'application/pdf') {
+				throw new \InvalidArgumentException('Multi-document signing currently supports PDF files only.');
+			}
+			$files[] = $file;
+		}
+		return $files;
 	}
 
 	/** Mark the current Nextcloud user for self-signing role assignment. */

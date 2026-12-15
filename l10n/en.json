@@ -151,7 +151,17 @@
         "You (embedded signer)": "You (embedded signer)",
         "Your Nextcloud account email": "Your Nextcloud account email",
         "Your signing party": "Your signing party",
-        "For external signers, type the full email address and select the email entry.": "For external signers, type the full email address and select the email entry."
+        "For external signers, type the full email address and select the email entry.": "For external signers, type the full email address and select the email entry.",
+        "Documents": "Documents",
+        "Primary document": "Primary document",
+        "Remove": "Remove",
+        "Add documents": "Add documents",
+        "Add up to 20 PDF files to one signing request. The completed PDF will be saved beside the original document.": "Add up to 20 PDF files to one signing request. The completed PDF will be saved beside the original document.",
+        "Select unique PDF documents, up to 20 files per request.": "Select unique PDF documents, up to 20 files per request.",
+        "Select PDF documents": "Select PDF documents",
+        "Additional documents must be unique PDF files. Up to 20 documents are allowed.": "Additional documents must be unique PDF files. Up to 20 documents are allowed.",
+        "Could not open the Nextcloud file picker.": "Could not open the Nextcloud file picker.",
+        "Check the selected documents and signing-party assignments before sending.": "Check the selected documents and signing-party assignments before sending."
     },
     "plurals": {}
 }

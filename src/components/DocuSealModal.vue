@@ -26,7 +26,7 @@
 						:with-recipients-button="false"
 						:with-upload-button="false"
 						:with-title="false"
-						:with-documents-list="false"
+						:with-documents-list="documents.length > 1"
 						:autosave="false"
 						:save-button-text="t('docuseal_nc_app', 'Salva e continua')"
 						:background-color="'#f5f5f5'"
@@ -45,6 +45,34 @@
 				<p class="subtitle">
 					{{ t('docuseal_nc_app', 'Documento:') }} <strong>{{ fileName }}</strong>
 				</p>
+
+				<div v-if="signMode === 'direct'" class="documents-section">
+					<label>{{ t('docuseal_nc_app', 'Documents') }}</label>
+					<ul class="document-list">
+						<li v-for="(document, index) in documents" :key="document.id" class="document-row">
+							<span class="document-name">
+								<strong>{{ document.name }}</strong>
+								<small v-if="index === 0">{{ t('docuseal_nc_app', 'Primary document') }}</small>
+							</span>
+							<NcButton v-if="index > 0" type="tertiary" @click="removeDocument(index)">
+								{{ t('docuseal_nc_app', 'Remove') }}
+							</NcButton>
+						</li>
+					</ul>
+					<NcButton
+						v-if="fileMime === 'application/pdf'"
+						type="secondary"
+						:disabled="documents.length >= 20"
+						@click="pickDocuments">
+						{{ t('docuseal_nc_app', 'Add documents') }}
+					</NcButton>
+					<p class="hint">
+						{{ t('docuseal_nc_app', 'Add up to 20 PDF files to one signing request. The completed PDF will be saved beside the original document.') }}
+					</p>
+					<p v-if="documentsError" class="party-error">
+						{{ t('docuseal_nc_app', 'Select unique PDF documents, up to 20 files per request.') }}
+					</p>
+				</div>
 
 				<!-- Signing mode selector -->
 				<div class="mode-selector">
@@ -272,8 +300,13 @@ import {
 	getCurrentUserId,
 	recipientRoleKey,
 } from '../utils/recipientRoles'
-import { showSuccess, showError } from '@nextcloud/dialogs'
+import { showSuccess, showError, getFilePickerBuilder } from '@nextcloud/dialogs'
 import axios from '@nextcloud/axios'
+import {
+	addPickedDocuments,
+	additionalDocumentIds,
+	validateDocumentSet,
+} from '../utils/documents'
 import MultiselectWho from './MultiselectWho.vue'
 import DocuSealIcon from '../icons/DocuSealIcon.vue'
 
@@ -341,6 +374,12 @@ export default {
 			builderHost: '',
 			configuredTemplateId: null,
 			loadingBuilder: false,
+			documents: [{
+				id: this.fileId,
+				name: this.fileName,
+				mime: this.fileMime,
+				path: '',
+			}],
 			// Template mode
 			selectedTemplate: null,
 			templateDetail: null,
@@ -377,7 +416,10 @@ export default {
 			if (this.signMode === 'template' && !this.selectedTemplate) {
 				return false
 			}
-			return !this.roleValidationError
+			return !this.roleValidationError && !this.documentsError
+		},
+		documentsError() {
+			return this.signMode === 'direct' ? validateDocumentSet(this.documents) : null
 		},
 		activeParties() {
 			if (this.signMode === 'template') {
@@ -419,6 +461,43 @@ export default {
 	methods: {
 		t,
 		recipientRoleKey,
+		invalidateBuilderConfiguration() {
+			this.configuredTemplateId = null
+			this.builderToken = null
+			this.templateDetail = null
+			this.recipientRoles = {}
+			this.currentUserRole = ''
+			this.step = 'config'
+			this.syncRoleAssignments()
+		},
+		async pickDocuments() {
+			try {
+				const picker = getFilePickerBuilder(t('docuseal_nc_app', 'Select PDF documents'))
+					.setMultiSelect(true)
+					.setMimeTypeFilter(['application/pdf'])
+					.setType(1)
+					.build()
+				const nodes = await picker.pickNodes()
+				const result = addPickedDocuments(this.documents, nodes, this.documents[0])
+				if (result.documents.length !== this.documents.length) {
+					this.documents = result.documents
+					this.invalidateBuilderConfiguration()
+				}
+				if (result.errors.length > 0) {
+					showError(t('docuseal_nc_app', 'Additional documents must be unique PDF files. Up to 20 documents are allowed.'))
+				}
+			} catch (error) {
+				if (error?.name !== 'FilePickerClosed' && !String(error?.message || '').includes('No nodes selected')) {
+					showError(t('docuseal_nc_app', 'Could not open the Nextcloud file picker.'))
+					console.error('Document picker error:', error)
+				}
+			}
+		},
+		removeDocument(index) {
+			if (index <= 0 || index >= this.documents.length) return
+			this.documents = this.documents.filter((_, currentIndex) => currentIndex !== index)
+			this.invalidateBuilderConfiguration()
+		},
 		setRecipientRole(recipient, role) {
 			this.recipientRoles = {
 				...this.recipientRoles,
@@ -472,11 +551,14 @@ export default {
 			this.builderToken = null
 			this.step = 'builder'
 			try {
-				let url = generateUrl('/apps/docuseal_nc_app/builder-token/{fileId}', { fileId: this.fileId })
-				if (this.configuredTemplateId) {
-					url += '?templateId=' + this.configuredTemplateId
-				}
-				const response = await axios.get(url)
+				const url = generateUrl('/apps/docuseal_nc_app/builder-token/{fileId}', { fileId: this.fileId })
+				const response = await axios.get(url, {
+					params: {
+						templateId: this.configuredTemplateId || undefined,
+						additionalFileIds: additionalDocumentIds(this.documents),
+					},
+					paramsSerializer: { indexes: null },
+				})
 				this.builderToken = response.data.token
 				// Extract hostname for the builder component
 				const serverUrl = response.data.serverUrl
@@ -559,8 +641,8 @@ export default {
 
 		async requestSignature() {
 			this.syncRoleAssignments()
-			if (this.roleValidationError) {
-				showError(t('docuseal_nc_app', 'Assign each recipient to a different valid signing party before sending.'))
+			if (this.roleValidationError || this.documentsError) {
+				showError(t('docuseal_nc_app', 'Check the selected documents and signing-party assignments before sending.'))
 				return
 			}
 			this.submitting = true
@@ -587,6 +669,7 @@ export default {
 						embedSign: this.showEmbedOption,
 						recipientRoles: this.recipientRoles,
 						currentUserRole: this.showEmbedOption ? this.currentUserRole : null,
+						additionalFileIds: additionalDocumentIds(this.documents),
 					}
 					if (this.configuredTemplateId) {
 						params.builderTemplateId = this.configuredTemplateId
@@ -845,6 +928,53 @@ h2 {
 .subtitle {
 	color: var(--color-text-maxcontrast);
 	margin-bottom: 16px;
+}
+
+.documents-section {
+	margin-bottom: 16px;
+}
+
+.documents-section > label {
+	display: block;
+	font-weight: bold;
+	margin-bottom: 8px;
+}
+
+.document-list {
+	margin: 0 0 10px;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius);
+}
+
+.document-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.document-row:last-child {
+	border-bottom: 0;
+}
+
+.document-name {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.document-name strong {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.document-name small {
+	color: var(--color-text-maxcontrast);
 }
 
 .mode-selector {

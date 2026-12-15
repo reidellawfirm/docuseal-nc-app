@@ -308,13 +308,15 @@ class DocuSealAPIService {
 	}
 
 	/**
-	 * Upload a file directly and create a submission
+	 * Upload one or more files and create a submission.
 	 *
-	 * DocuSeal workflow: 1) Create template from file via /templates/pdf
+	 * DocuSeal workflow: 1) Create template from files via /templates/pdf
 	 *                    2) Create submission from that template via /submissions
+	 *
+	 * @param \OCP\Files\File[] $files Authorized Nextcloud files, primary first.
 	 */
 	public function createDirectSubmission(
-		string $fileContent,
+		array $files,
 		string $fileName,
 		array &$submitters,
 		?string $subject = null,
@@ -324,39 +326,30 @@ class DocuSealAPIService {
 		array $recipientRoles = [],
 		?string $currentUserRole = null,
 	): array {
-		// Step 1: Create a template from the uploaded file
-		$ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-		$mimeMap = [
-			'pdf' => 'application/pdf',
-			'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-			'doc' => 'application/msword',
-			'png' => 'image/png',
-			'jpg' => 'image/jpeg',
-			'jpeg' => 'image/jpeg',
-		];
-		$mime = $mimeMap[$ext] ?? 'application/pdf';
+		if (count($files) === 0) {
+			throw new \InvalidArgumentException('At least one document is required.');
+		}
 
-		$endpointMap = [
-			'pdf' => '/templates/pdf',
-			'docx' => '/templates/docx',
-			'doc' => '/templates/docx',
-			'png' => '/templates/pdf',
-			'jpg' => '/templates/pdf',
-			'jpeg' => '/templates/pdf',
-		];
-		$templateEndpoint = $endpointMap[$ext] ?? '/templates/pdf';
+		$documents = [];
+		foreach ($files as $file) {
+			if (count($files) > 1 && $file->getMimeType() !== 'application/pdf') {
+				throw new \InvalidArgumentException('Multi-document signing currently supports PDF files only.');
+			}
+			$documents[] = [
+				'name' => $file->getName(),
+				'file' => 'data:' . $file->getMimeType() . ';base64,' . base64_encode($file->getContent()),
+			];
+		}
 
-		$base64File = 'data:' . $mime . ';base64,' . base64_encode($fileContent);
+		$primaryExt = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+		$templateEndpoint = in_array($primaryExt, ['docx', 'doc'], true)
+			? '/templates/docx'
+			: '/templates/pdf';
 		$templateName = pathinfo($fileName, PATHINFO_FILENAME) . ' - ' . date('Y-m-d H:i');
 
 		$templateResult = $this->request('POST', $templateEndpoint, [
 			'name' => $templateName,
-			'documents' => [
-				[
-					'name' => $fileName,
-					'file' => $base64File,
-				],
-			],
+			'documents' => $documents,
 		]);
 
 		$templateId = $templateResult['id'] ?? null;
@@ -379,52 +372,40 @@ class DocuSealAPIService {
 		// Add default signature/date fields only for the legacy direct flow.
 		// Builder-configured templates already contain their own fields.
 		if (empty($templateResult['fields'])) {
-			$documentAttachmentUuid = $templateResult['schema'][0]['attachment_uuid'] ?? null;
 			$fields = [];
+			$schemas = $templateResult['schema'] ?? [];
 			foreach ($templateResult['submitters'] as $index => $party) {
 				$submitterUuid = $party['uuid'] ?? null;
 				if ($submitterUuid === null) {
 					continue;
 				}
 				$y = max(0.08, 0.85 - ($index * 0.12));
-				$fields[] = [
-					'name' => $this->l10n->t('Signature'),
-					'type' => 'signature',
-					'required' => true,
-					'submitter_uuid' => $submitterUuid,
-					'areas' => [[
-						'x' => 0.1,
-						'y' => $y,
-						'w' => 0.35,
-						'h' => 0.06,
-						'page' => 0,
-						'attachment_uuid' => $documentAttachmentUuid,
-					]],
-				];
-				$fields[] = [
-					'name' => $this->l10n->t('Date'),
-					'type' => 'date',
-					'required' => true,
-					'submitter_uuid' => $submitterUuid,
-					'areas' => [[
-						'x' => 0.55,
-						'y' => $y,
-						'w' => 0.2,
-						'h' => 0.04,
-						'page' => 0,
-						'attachment_uuid' => $documentAttachmentUuid,
-					]],
-				];
-			}
-			foreach ($fields as &$field) {
-				foreach ($field['areas'] as &$area) {
-					if (($area['attachment_uuid'] ?? null) === null) {
-						unset($area['attachment_uuid']);
+				foreach ($schemas as $schema) {
+					$attachmentUuid = $schema['attachment_uuid'] ?? null;
+					if ($attachmentUuid === null) {
+						continue;
+					}
+					foreach ([
+						['name' => 'Signature', 'type' => 'signature', 'x' => 0.1, 'w' => 0.35, 'h' => 0.06],
+						['name' => 'Date', 'type' => 'date', 'x' => 0.55, 'w' => 0.2, 'h' => 0.04],
+					] as $definition) {
+						$fields[] = [
+							'name' => $this->l10n->t($definition['name']),
+							'type' => $definition['type'],
+							'required' => true,
+							'submitter_uuid' => $submitterUuid,
+							'areas' => [[
+								'x' => $definition['x'],
+								'y' => $y,
+								'w' => $definition['w'],
+								'h' => $definition['h'],
+								'page' => 0,
+								'attachment_uuid' => $attachmentUuid,
+							]],
+						];
 					}
 				}
-				unset($area);
 			}
-			unset($field);
 			if (!empty($fields)) {
 				$this->request('PUT', '/templates/' . $templateId, ['fields' => $fields]);
 			}
