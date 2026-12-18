@@ -1,6 +1,6 @@
 {
 	"name": "docuseal_nc_app",
-	"version": "1.2.0",
+	"version": "1.2.1",
 	"description": "DocuSeal integration for Nextcloud",
 	"private": true,
 	"scripts": {
@@ -14,7 +14,8 @@
 		"test:signing": "node --test tests/js/embedded-signing.test.mjs",
 		"test:delivery": "php tests/regression/signed_document_delivery.php",
 		"test:roles": "node --test tests/js/recipient-roles.test.mjs",
-		"test:documents": "node --test tests/js/documents.test.mjs"
+		"test:documents": "node --test tests/js/documents.test.mjs",
+		"test:builder": "node --test tests/js/builder-token.test.mjs"
 	},
 	"dependencies": {
 		"@docuseal/vue": "^1.0.52",

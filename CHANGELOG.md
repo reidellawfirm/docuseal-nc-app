@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+
+### Fixed
+- Serialize `additionalFileIds` with PHP array syntax when opening the field
+  builder. This fixes `additionalFileIds must be an array of Nextcloud file IDs`
+  when adding one additional document to a signing request.
+
 ## 1.2.0
 
 ### Added

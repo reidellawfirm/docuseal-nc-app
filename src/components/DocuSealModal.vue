@@ -557,7 +557,10 @@ export default {
 						templateId: this.configuredTemplateId || undefined,
 						additionalFileIds: additionalDocumentIds(this.documents),
 					},
-					paramsSerializer: { indexes: null },
+					// PHP requires additionalFileIds[]=id for repeated query values.
+					// Axios `indexes: null` emits a scalar for one additional file,
+					// which Nextcloud correctly rejects as not being an array.
+					paramsSerializer: { indexes: false },
 				})
 				this.builderToken = response.data.token
 				// Extract hostname for the builder component
